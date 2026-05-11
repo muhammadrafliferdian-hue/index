@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoPortal Sleman — Peta Interaktif</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:       #f0f2f5;
+  --surface:  #ffffff;
+  --surface2: #f7f8fb;
+  --border:   #e2e5ec;
+  --text:     #1a1d27;
+  --muted:    #7c839a;
+  --accent:   #2563eb;
+  --accent-s: #dbeafe;
+  --wms:      #7c3aed;
+  --wms-s:    #ede9fe;
+  --wfs:      #059669;
+  --wfs-s:    #d1fae5;
+  --danger:   #dc2626;
+  --warn:     #d97706;
+  --panel-w:  300px;
+  --radius:   12px;
+  --shadow:   0 4px 24px rgba(0,0,0,0.10);
+  --shadow-sm:0 1px 6px rgba(0,0,0,0.07);
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+
+body{
+  font-family:'Plus Jakarta Sans',sans-serif;
+  background:var(--bg);
+  height:100vh; overflow:hidden;
+  color:var(--text);
+}
+
+/* ══════════════════════════════
+   TOP BAR
+══════════════════════════════ */
+#topbar{
+  position:absolute; top:0; left:0; right:0;
+  z-index:900;
+  height:52px;
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  display:flex; align-items:center;
+  padding:0 16px; gap:12px;
+  box-shadow:var(--shadow-sm);
+}
+.tb-brand{display:flex;align-items:center;gap:10px;}
+.tb-icon{
+  width:32px;height:32px;border-radius:8px;
+  background:linear-gradient(135deg,#2563eb,#7c3aed);
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;flex-shrink:0;
+}
+.tb-name{font-size:13.5px;font-weight:800;letter-spacing:-0.02em;color:var(--text);}
+.tb-name span{color:var(--accent);}
+.tb-sep{width:1px;height:22px;background:var(--border);}
+.tb-chips{display:flex;gap:6px;}
+.chip{
+  font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;
+  letter-spacing:0.04em; display:flex;align-items:center;gap:4px;
+}
+.chip-wms{background:var(--wms-s);color:var(--wms);}
+.chip-wfs{background:var(--wfs-s);color:var(--wfs);}
+.chip-dot{width:5px;height:5px;border-radius:50%;background:currentColor;}
+
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:8px;}
+.tb-coord{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;
+  color:var(--muted); padding:4px 10px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+}
+.tb-gfi{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 12px;border-radius:8px;
+  background:var(--surface2);border:1px solid var(--border);
+  font-size:11.5px;font-weight:600;color:var(--muted);
+  cursor:pointer;transition:all .15s;
+}
+.tb-gfi:hover{border-color:var(--accent);color:var(--accent);}
+.tb-gfi.on{background:var(--wms-s);border-color:var(--wms);color:var(--wms);}
+.tb-gfi svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;}
+
+/* ══════════════════════════════
+   MAP
+══════════════════════════════ */
+#map{
+  position:absolute;
+  top:52px;bottom:36px;left:var(--panel-w);right:0;
+  z-index:0;
+}
+
+/* ══════════════════════════════
+   LEFT PANEL
+══════════════════════════════ */
+#panel{
+  position:absolute;
+  top:52px;bottom:36px;left:0;
+  width:var(--panel-w);
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  z-index:100;
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+
+.panel-scroll{flex:1;overflow-y:auto;padding:14px;}
+.panel-scroll::-webkit-scrollbar{width:4px;}
+.panel-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+
+/* Section header */
+.sec{margin-bottom:16px;}
+.sec-label{
+  font-size:9.5px;font-weight:700;letter-spacing:0.12em;
+  text-transform:uppercase;color:var(--muted);
+  margin-bottom:8px;padding-left:2px;
+}
+
+/* Basemap selector */
+.bm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:0;}
+.bm-btn{
+  padding:7px 6px;border-radius:8px;border:1.5px solid var(--border);
+  background:var(--surface2);cursor:pointer;
+  font-size:11px;font-weight:600;color:var(--muted);
+  transition:all .15s;text-align:center;
+}
+.bm-btn:hover{border-color:var(--accent);color:var(--accent);}
+.bm-btn.active{border-color:var(--accent);background:var(--accent-s);color:var(--accent);}
+
+.hr{height:1px;background:var(--border);margin:14px 0;}
+
+/* Layer card */
+.lcard{
+  border:1.5px solid var(--border);border-radius:var(--radius);
+  margin-bottom:10px;overflow:hidden;transition:border-color .15s;
+}
+.lcard.on-wms{border-color:rgba(124,58,237,.35);}
+.lcard.on-wfs{border-color:rgba(5,150,105,.35);}
+
+.lcard-head{
+  display:flex;align-items:center;gap:9px;
+  padding:10px 11px;background:var(--surface);
+  cursor:pointer;transition:background .12s;
+}
+.lcard-head:hover{background:var(--surface2);}
+
+.lcard-icon{
+  width:30px;height:30px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:15px;flex-shrink:0;
+}
+.icon-wms{background:var(--wms-s);}
+.icon-wfs{background:var(--wfs-s);}
+
+.lcard-info{flex:1;min-width:0;}
+.lcard-name{font-size:12.5px;font-weight:700;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lcard-sub{font-size:10.5px;color:var(--muted);margin-top:1px;}
+
+.toggle-pill{
+  width:36px;height:20px;border-radius:10px;
+  border:none;cursor:pointer;position:relative;
+  transition:background .2s;flex-shrink:0;
+}
+.toggle-pill::after{
+  content:'';position:absolute;top:2px;left:2px;
+  width:16px;height:16px;border-radius:50%;
+  background:#fff;transition:transform .2s;
+  box-shadow:0 1px 3px rgba(0,0,0,.2);
+}
+.toggle-pill.on-wms{background:var(--wms);}
+.toggle-pill.on-wms::after{transform:translateX(16px);}
+.toggle-pill.on-wfs{background:var(--wfs);}
+.toggle-pill.on-wfs::after{transform:translateX(16px);}
+.toggle-pill.off{background:#d1d5db;}
+
+.lcard-body{padding:10px 11px;background:var(--surface2);border-top:1px solid var(--border);}
+
+.op-row{display:flex;align-items:center;gap:8px;margin-bottom:0;}
+.op-lbl{font-size:10px;color:var(--muted);width:48px;}
+.op-slider{
+  flex:1;height:3px;cursor:pointer;
+  accent-color:var(--accent);
+  border-radius:2px;
+}
+.op-val{font-size:10px;font-family:'JetBrains Mono',monospace;
+  color:var(--accent);width:30px;text-align:right;}
+
+/* Legend strip */
+.legend-wrap{margin-top:10px;}
+.legend-item{
+  display:flex;align-items:center;gap:7px;
+  font-size:10.5px;color:var(--muted);margin-bottom:5px;
+}
+.legend-dot{width:11px;height:11px;border-radius:3px;flex-shrink:0;}
+.legend-line{width:22px;height:3px;border-radius:2px;flex-shrink:0;}
+
+/* Info panel (bottom of sidebar) */
+#info-box{
+  border-top:1px solid var(--border);
+  background:var(--surface);
+  max-height:200px;overflow-y:auto;
+  flex-shrink:0;
+}
+#info-box::-webkit-scrollbar{width:4px;}
+#info-box::-webkit-scrollbar-thumb{background:var(--border);}
+.info-head{
+  padding:9px 14px;background:var(--surface2);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:6px;
+}
+.info-head-label{font-size:10.5px;font-weight:700;color:var(--muted);}
+.info-tag{font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;letter-spacing:.05em;}
+.info-tag.wms{background:var(--wms-s);color:var(--wms);}
+.info-tag.wfs{background:var(--wfs-s);color:var(--wfs);}
+.info-body{padding:10px 14px;}
+.info-row{display:flex;gap:8px;font-size:11px;margin-bottom:5px;line-height:1.45;}
+.info-k{color:var(--muted);min-width:80px;flex-shrink:0;font-family:'JetBrains Mono',monospace;font-size:10px;}
+.info-v{color:var(--text);font-weight:600;word-break:break-word;}
+.info-empty{padding:18px 14px;text-align:center;color:var(--muted);font-size:11px;line-height:1.6;}
+
+/* ══════════════════════════════
+   BOTTOM BAR
+══════════════════════════════ */
+#bottombar{
+  position:absolute;bottom:0;left:0;right:0;height:36px;
+  background:var(--surface);border-top:1px solid var(--border);
+  z-index:900;display:flex;align-items:center;
+  padding:0 14px;gap:16px;
+  font-size:10.5px;color:var(--muted);
+  font-family:'JetBrains Mono',monospace;
+}
+.bb-item{display:flex;align-items:center;gap:5px;}
+.bb-dot{width:6px;height:6px;border-radius:50%;}
+#bb-feat{margin-left:auto;color:var(--accent);font-weight:600;}
+
+/* ══════════════════════════════
+   LEAFLET OVERRIDES
+══════════════════════════════ */
+.leaflet-control-zoom{
+  border:none!important;margin:14px!important;box-shadow:var(--shadow-sm)!important;
+}
+.leaflet-control-zoom a{
+  width:32px!important;height:32px!important;line-height:32px!important;
+  background:var(--surface)!important;color:var(--text)!important;
+  border:1.5px solid var(--border)!important;border-radius:8px!important;
+  font-size:16px!important;font-weight:400!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  transition:all .15s!important;text-decoration:none!important;
+}
+.leaflet-control-zoom a:hover{border-color:var(--accent)!important;color:var(--accent)!important;}
+.leaflet-control-zoom-in{margin-bottom:4px!important;}
+.leaflet-control-attribution{
+  background:rgba(255,255,255,.85)!important;
+  color:#94a3b8!important;font-size:9.5px!important;
+  border-radius:6px 0 0 0!important;padding:2px 8px!important;
+  backdrop-filter:blur(4px);
+}
+.leaflet-control-attribution a{color:#64748b!important;}
+
+/* ══════════════════════════════
+   POPUP
+══════════════════════════════ */
+.slm-popup .leaflet-popup-content-wrapper{
+  background:var(--surface)!important;
+  border:1.5px solid var(--border)!important;
+  border-radius:12px!important;
+  box-shadow:0 8px 32px rgba(0,0,0,.13)!important;
+  padding:0!important;
+}
+.slm-popup .leaflet-popup-tip{background:var(--surface)!important;}
+.slm-popup .leaflet-popup-close-button{
+  top:9px!important;right:10px!important;color:var(--muted)!important;font-size:16px!important;
+}
+.slm-popup .leaflet-popup-content{margin:0!important;width:auto!important;}
+.pu-inner{min-width:190px;max-width:270px;}
+.pu-top{
+  padding:10px 32px 9px 12px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:7px;
+}
+.pu-title{font-size:12.5px;font-weight:700;}
+.pu-rows{padding:9px 12px 11px;}
+.pu-r{display:flex;gap:8px;font-size:11px;margin-bottom:5px;line-height:1.4;}
+.pu-k{color:var(--muted);min-width:72px;flex-shrink:0;font-size:10px;font-family:'JetBrains Mono',monospace;}
+.pu-v{color:var(--text);font-weight:600;word-break:break-word;}
+
+/* Loading */
+#wfs-load{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  z-index:800;background:rgba(255,255,255,.95);
+  border:1.5px solid var(--border);border-radius:12px;
+  padding:16px 24px;display:none;align-items:center;gap:10px;
+  font-size:12px;color:var(--muted);font-weight:600;
+  box-shadow:var(--shadow);backdrop-filter:blur(8px);
+}
+#wfs-load.show{display:flex;}
+.spin{
+  width:16px;height:16px;border:2.5px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;
+  animation:sp .7s linear infinite;
+}
+@keyframes sp{to{transform:rotate(360deg);}}
+
+/* GFI crosshair */
+.gfi-mode{cursor:crosshair!important;}
+.gfi-mode *{cursor:crosshair!important;}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="tb-brand">
+    <div class="tb-icon">🗺️</div>
+    <div>
+      <div class="tb-name">GeoPortal <span>Sleman</span></div>
+    </div>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-chips">
+    <span class="chip chip-wms"><span class="chip-dot"></span>WMS · Penutup Lahan 2022</span>
+    <span class="chip chip-wfs"><span class="chip-dot"></span>WFS · Radius Jarak Merapi</span>
+  </div>
+  <div class="tb-right">
+    <div class="tb-coord" id="coord-disp">–°, –°</div>
+    <div class="tb-gfi" id="gfi-btn" onclick="toggleGFI()">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      GetFeatureInfo
+    </div>
+  </div>
+</div>
+
+<!-- LEFT PANEL -->
+<div id="panel">
+  <div class="panel-scroll">
+
+    <!-- Basemap -->
+    <div class="sec">
+      <div class="sec-label">Basemap</div>
+      <div class="bm-grid">
+        <button class="bm-btn" onclick="setBM('osm',this)">🗺 Street</button>
+        <button class="bm-btn active" onclick="setBM('satellite',this)">🛰 Satellite</button>
+        <button class="bm-btn" onclick="setBM('topo',this)">⛰ Topo</button>
+        <button class="bm-btn" onclick="setBM('dark',this)">🌑 Dark</button>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <!-- WMS Layer -->
+    <div class="sec-label">Layer WMS — Raster</div>
+    <div class="lcard on-wms" id="lcard-wms">
+      <div class="lcard-head" onclick="toggleWMS()">
+        <div class="lcard-icon icon-wms">🏞️</div>
+        <div class="lcard-info">
+          <div class="lcard-name">Penutup Lahan 2022</div>
+          <div class="lcard-sub">Kabupaten Sleman — WMS tiles</div>
+        </div>
+        <button class="toggle-pill on-wms" id="pill-wms" onclick="event.stopPropagation();toggleWMS()"></button>
+      </div>
+      <div class="lcard-body">
+        <div class="op-row">
+          <span class="op-lbl">Opasitas</span>
+          <input type="range" class="op-slider" id="wms-op" min="0" max="100" value="85"
+            oninput="setWMSOp(this.value)">
+          <span class="op-val" id="wms-opv">85%</span>
+        </div>
+        <div class="legend-wrap">
+          <div class="sec-label" style="margin-top:8px;margin-bottom:6px;">Keterangan</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#4ade80;"></div>Sawah / Pertanian</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#fb923c;"></div>Permukiman</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#166534;"></div>Hutan</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#38bdf8;"></div>Badan Air</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#fbbf24;"></div>Lainnya</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <!-- WFS Layer -->
+    <div class="sec-label">Layer WFS — Vektor</div>
+    <div class="lcard on-wfs" id="lcard-wfs">
+      <div class="lcard-head" onclick="toggleWFS()">
+        <div class="lcard-icon icon-wfs">🌋</div>
+        <div class="lcard-info">
+          <div class="lcard-name">Radius Jarak Merapi</div>
+          <div class="lcard-sub">Zona bahaya Gunung Merapi — WFS</div>
+        </div>
+        <button class="toggle-pill on-wfs" id="pill-wfs" onclick="event.stopPropagation();toggleWFS()"></button>
+      </div>
+      <div class="lcard-body">
+        <div class="op-row">
+          <span class="op-lbl">Opasitas</span>
+          <input type="range" class="op-slider" id="wfs-op" min="0" max="100" value="80"
+            oninput="setWFSOp(this.value)">
+          <span class="op-val" id="wfs-opv">80%</span>
+        </div>
+        <div class="legend-wrap">
+          <div class="sec-label" style="margin-top:8px;margin-bottom:6px;">Zona Bahaya</div>
+          <div class="legend-item"><div class="legend-line" style="background:#dc2626;"></div>5 km – KRB III (Sangat Tinggi)</div>
+          <div class="legend-item"><div class="legend-line" style="background:#f97316;"></div>10 km – KRB II (Tinggi)</div>
+          <div class="legend-item"><div class="legend-line" style="background:#facc15;"></div>15 km – KRB I (Sedang)</div>
+          <div class="legend-item"><div class="legend-line" style="background:#86efac;"></div>20+ km – Aman</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <!-- Zoom shortcuts -->
+    <div class="sec">
+      <div class="sec-label">Zoom ke Lokasi</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+        <button class="bm-btn" onclick="flyTo([-7.541,110.44],11)">🌋 Merapi</button>
+        <button class="bm-btn" onclick="flyTo([-7.67,110.47],11)">🏙 Sleman</button>
+        <button class="bm-btn" onclick="flyTo([-7.75,110.40],13)">📍 Depok</button>
+        <button class="bm-btn" onclick="flyTo([-7.78,110.30],13)">📍 Gamping</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Info box (attribute display) -->
+  <div id="info-box">
+    <div class="info-head">
+      <span class="info-head-label">ATRIBUT FITUR</span>
+      <span id="info-tag" class="info-tag wfs" style="display:none;"></span>
+    </div>
+    <div id="info-content">
+      <div class="info-empty">Klik fitur pada peta<br>untuk melihat atribut</div>
+    </div>
+  </div>
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- Loading -->
+<div id="wfs-load"><div class="spin"></div>Memuat data WFS…</div>
+
+<!-- BOTTOM BAR -->
+<div id="bottombar">
+  <div class="bb-item"><div class="bb-dot" style="background:var(--wms);"></div>WMS: Penutup Lahan 2022</div>
+  <div class="bb-item"><div class="bb-dot" style="background:var(--wfs);"></div>WFS: Radius Jarak Merapi</div>
+  <span id="bb-feat">–</span>
+</div>
+
+<script>
+// ── CONFIG ───────────────────────────────
+const GS      = 'https://geoportal.slemankab.go.id/geoserver';
+const WMS_LYR = 'geonode:3404_50kb_ar_penggunaan_lahan_2022';
+const WFS_LYR = 'geonode:3404_50k_ln_radius_jarak_merapi';
+
+// ── BASEMAPS ─────────────────────────────
+const BM = {
+  osm:       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+               {attribution:'© OpenStreetMap',maxZoom:19}),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+               {attribution:'© Esri',maxZoom:19}),
+  topo:      L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+               {attribution:'© OpenTopoMap',maxZoom:17}),
+  dark:      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+               {attribution:'© CartoDB',maxZoom:19}),
+};
+let curBM = 'satellite';
+
+const map = L.map('map', {
+  center:[-7.67,110.47], zoom:11,
+  zoomControl:true,
+  layers:[BM.satellite]
+});
+map.zoomControl.setPosition('bottomright');
+
+// coord tracker
+map.on('mousemove', e => {
+  document.getElementById('coord-disp').textContent =
+    `${e.latlng.lat.toFixed(5)}°, ${e.latlng.lng.toFixed(5)}°`;
+});
+
+// ── WMS ──────────────────────────────────
+const wmsLayer = L.tileLayer.wms(`${GS}/geonode/wms`, {
+  layers: WMS_LYR, format:'image/png',
+  transparent:true, version:'1.1.1', opacity:0.85,
+  attribution:'GeoServer Sleman',
+});
+wmsLayer.addTo(map);
+
+// ── WFS ──────────────────────────────────
+let wfsGJ = null, wfsOp = 0.80, wfsVisible = true, selLayer = null;
+
+// Color by radius distance label
+function lineColor(props) {
+  const n = (props?.NAMOBJ||props?.namobj||props?.REMARK||props?.remark||props?.radius||'').toString().toLowerCase();
+  if (n.includes('5')  || n.includes('krb iii')) return '#dc2626';
+  if (n.includes('10') || n.includes('krb ii'))  return '#f97316';
+  if (n.includes('15') || n.includes('krb i'))   return '#facc15';
+  if (n.includes('20'))                           return '#4ade80';
+  // hash fallback
+  const PALETTE = ['#dc2626','#f97316','#facc15','#4ade80','#38bdf8','#818cf8'];
+  let h=0; for(let c of n) h=(h<<5)-h+c.charCodeAt(0);
+  return PALETTE[Math.abs(h)%PALETTE.length];
+}
+
+function getWFSStyle(feat, hl) {
+  const c = lineColor(feat?.properties||{});
+  return {
+    color: hl ? '#2563eb' : c,
+    weight: hl ? 4 : 2.5,
+    opacity: wfsOp,
+    dashArray: hl ? null : '8,4',
+  };
+}
+
+function loadWFS() {
+  document.getElementById('wfs-load').classList.add('show');
+  const url = `${GS}/geonode/ows?service=WFS&version=1.0.0&request=GetFeature`
+    +`&typeName=${encodeURIComponent(WFS_LYR)}&outputFormat=application/json&srsName=EPSG:4326`;
+
+  fetch(url)
+    .then(r => { if(!r.ok) throw r.status; return r.json(); })
+    .then(data => {
+      document.getElementById('wfs-load').classList.remove('show');
+      const n = (data.features||[]).length;
+      document.getElementById('bb-feat').textContent = `${n} fitur WFS dimuat`;
+
+      wfsGJ = L.geoJSON(data, {
+        style: f => getWFSStyle(f, false),
+        onEachFeature(feat, lyr) {
+          lyr.on({
+            click(e) {
+              L.DomEvent.stopPropagation(e);
+              if(selLayer) selLayer.setStyle(getWFSStyle(selLayer.feature,false));
+              lyr.setStyle(getWFSStyle(feat,true));
+              selLayer = lyr;
+              showAttr(e.latlng, feat.properties, 'wfs');
+            },
+            mouseover() {
+              if(lyr!==selLayer) lyr.setStyle({weight:4,color:'#2563eb',opacity:1});
+            },
+            mouseout() {
+              if(lyr!==selLayer) wfsGJ.resetStyle(lyr);
+            }
+          });
+        }
+      });
+      if(wfsVisible) wfsGJ.addTo(map);
+    })
+    .catch(err => {
+      document.getElementById('wfs-load').classList.remove('show');
+      document.getElementById('bb-feat').textContent = 'WFS gagal dimuat';
+      showInfoEmpty('Gagal memuat data WFS. Periksa koneksi atau CORS server.');
+    });
+}
+loadWFS();
+
+// ── ATTRIBUTE DISPLAY ────────────────────
+const PRIORITY = ['NAMOBJ','namobj','REMARK','remark','radius','RADIUS',
+  'keterangan','KETERANGAN','jarak','JARAK','LUASAN','luas','LUAS'];
+
+function showAttr(latlng, props, type) {
+  if(!props) return;
+  const tag = document.getElementById('info-tag');
+  tag.textContent = type.toUpperCase();
+  tag.className = `info-tag ${type}`;
+  tag.style.display = '';
+
+  const keys = Object.keys(props).filter(k => props[k]!==null && String(props[k]).trim()!=='');
+  const sorted = [...PRIORITY.filter(k=>keys.includes(k)), ...keys.filter(k=>!PRIORITY.includes(k))].slice(0,12);
+
+  if(!sorted.length) { showInfoEmpty('Tidak ada atribut'); return; }
+
+  const html = sorted.map(k =>
+    `<div class="info-row">
+      <span class="info-k">${k}</span>
+      <span class="info-v">${props[k]}</span>
+    </div>`
+  ).join('');
+  document.getElementById('info-content').innerHTML = `<div class="info-body">${html}</div>`;
+  showPopup(latlng, props, type);
+}
+
+function showInfoEmpty(msg) {
+  document.getElementById('info-tag').style.display='none';
+  document.getElementById('info-content').innerHTML =
+    `<div class="info-empty">${msg}</div>`;
+}
+
+// ── POPUP ────────────────────────────────
+let openPu = null;
+function showPopup(latlng, props, type) {
+  if(openPu) map.closePopup(openPu);
+  const keys = Object.keys(props||{}).filter(k=>props[k]!==null&&String(props[k]).trim()!='').slice(0,6);
+  const sorted = [...PRIORITY.filter(k=>keys.includes(k)), ...keys.filter(k=>!PRIORITY.includes(k))].slice(0,6);
+  const title = props?.NAMOBJ||props?.namobj||props?.REMARK||props?.remark||props?.radius||(type==='wms'?'GetFeatureInfo':'Fitur WFS');
+  const tagCls = type==='wms'?'wms':'wfs';
+
+  const rows = sorted.map(k=>
+    `<div class="pu-r"><span class="pu-k">${k}</span><span class="pu-v">${props[k]}</span></div>`
+  ).join('')||`<div class="pu-r"><span class="pu-k">info</span><span class="pu-v">Tidak ada atribut</span></div>`;
+
+  const html = `<div class="pu-inner">
+    <div class="pu-top">
+      <span class="info-tag ${tagCls}">${type.toUpperCase()}</span>
+      <span class="pu-title">${title}</span>
+    </div>
+    <div class="pu-rows">${rows}</div>
+  </div>`;
+
+  openPu = L.popup({className:'slm-popup',closeButton:true,maxWidth:280})
+    .setLatLng(latlng).setContent(html).openOn(map);
+}
+
+// ── GetFeatureInfo WMS ───────────────────
+let gfiOn = false;
+function toggleGFI() {
+  gfiOn = !gfiOn;
+  const btn = document.getElementById('gfi-btn');
+  btn.classList.toggle('on', gfiOn);
+  btn.innerHTML = gfiOn
+    ? `<svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>GFI Aktif — klik peta`
+    : `<svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>GetFeatureInfo`;
+  document.getElementById('map').classList.toggle('gfi-mode', gfiOn);
+}
+
+map.on('click', async e => {
+  if(!gfiOn) return;
+  const b=map.getBounds(), sz=map.getSize();
+  const bbox=`${b.getWest()},${b.getSouth()},${b.getEast()},${b.getNorth()}`;
+  const cp=map.latLngToContainerPoint(e.latlng);
+  const url=`${GS}/geonode/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo`
+    +`&LAYERS=${encodeURIComponent(WMS_LYR)}&QUERY_LAYERS=${encodeURIComponent(WMS_LYR)}`
+    +`&BBOX=${bbox}&SRS=EPSG:4326&WIDTH=${sz.x}&HEIGHT=${sz.y}`
+    +`&X=${Math.round(cp.x)}&Y=${Math.round(cp.y)}&FEATURE_COUNT=3&INFO_FORMAT=application/json`;
+  try {
+    const res=await fetch(url), d=await res.json();
+    const f=(d.features||[])[0];
+    showAttr(e.latlng, f?.properties||{info:'Tidak ada data di titik ini'}, 'wms');
+  } catch {
+    showAttr(e.latlng, {error:'GetFeatureInfo gagal (mungkin CORS)'}, 'wms');
+  }
+});
+
+// clear on blank map click
+map.on('click', e => {
+  if(gfiOn) return;
+  if(selLayer){ selLayer.setStyle(getWFSStyle(selLayer.feature,false)); selLayer=null; }
+});
+
+// ── CONTROLS ─────────────────────────────
+let wmsOn=true, wfsOn=true;
+
+function toggleWMS() {
+  wmsOn=!wmsOn;
+  wmsOn ? map.addLayer(wmsLayer) : map.removeLayer(wmsLayer);
+  const pill=document.getElementById('pill-wms');
+  const card=document.getElementById('lcard-wms');
+  pill.className = wmsOn ? 'toggle-pill on-wms' : 'toggle-pill off';
+  card.className = wmsOn ? 'lcard on-wms' : 'lcard';
+}
+function toggleWFS() {
+  wfsOn=!wfsOn;
+  if(wfsGJ){ wfsOn ? wfsGJ.addTo(map) : map.removeLayer(wfsGJ); }
+  const pill=document.getElementById('pill-wfs');
+  const card=document.getElementById('lcard-wfs');
+  pill.className = wfsOn ? 'toggle-pill on-wfs' : 'toggle-pill off';
+  card.className = wfsOn ? 'lcard on-wfs' : 'lcard';
+  if(!wfsOn && openPu) map.closePopup(openPu);
+}
+function setWMSOp(v) {
+  wmsLayer.setOpacity(v/100);
+  document.getElementById('wms-opv').textContent=v+'%';
+}
+function setWFSOp(v) {
+  wfsOp=v/100;
+  document.getElementById('wfs-opv').textContent=v+'%';
+  if(wfsGJ) wfsGJ.setStyle(f=>getWFSStyle(f,false));
+}
+
+let activeBMBtn = document.querySelector('.bm-btn.active');
+function setBM(k, btn) {
+  map.removeLayer(BM[curBM]); curBM=k;
+  BM[k].addTo(map); BM[k].bringToBack();
+  if(activeBMBtn) activeBMBtn.classList.remove('active');
+  btn.classList.add('active'); activeBMBtn=btn;
+}
+
+function flyTo(latlng, z) {
+  map.flyTo(latlng, z, {animate:true, duration:0.8});
+}
+</script>
+</body>
+</html>
